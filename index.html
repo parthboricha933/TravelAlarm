@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Smart Travel Alarm (Free Version)</title>
+    
+    <!-- Leaflet CSS (Map) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <!-- Leaflet Routing Machine CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+
+    <style>
+        :root {
+            --primary: #6C63FF;
+            --secondary: #2A2D3E;
+            --accent: #00E5FF;
+            --bg-gradient: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            --glass-bg: rgba(255, 255, 255, 0.1);
+            --glass-border: rgba(255, 255, 255, 0.2);
+            --text-main: #ffffff;
+            --text-muted: #a0a0a0;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+
+        body {
+            background: var(--bg-gradient);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        header {
+            padding: 20px;
+            text-align: center;
+            background: rgba(0,0,0,0.2);
+            backdrop-filter: blur(10px);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: 1px; }
+        h1 span { color: var(--accent); }
+
+        main {
+            flex: 1;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            max-width: 600px;
+            margin: 0 auto;
+            width: 100%;
+        }
+
+        .card {
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 20px;
+            backdrop-filter: blur(15px);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        input[type="text"], select {
+            width: 100%;
+            padding: 15px;
+            border-radius: 12px;
+            border: none;
+            background: rgba(0,0,0,0.3);
+            color: white;
+            font-size: 1rem;
+            margin-bottom: 10px;
+            outline: none;
+        }
+        
+        input::placeholder { color: var(--text-muted); }
+
+        /* Search Results Dropdown */
+        #search-results {
+            background: #232334;
+            border-radius: 12px;
+            margin-top: -5px;
+            margin-bottom: 10px;
+            max-height: 200px;
+            overflow-y: auto;
+            display: none;
+            border: 1px solid var(--glass-border);
+        }
+        .search-item {
+            padding: 10px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            cursor: pointer;
+        }
+        .search-item:hover { background: rgba(255,255,255,0.1); }
+
+        button {
+            width: 100%;
+            padding: 15px;
+            border-radius: 12px;
+            border: none;
+            font-weight: bold;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: transform 0.2s, opacity 0.2s;
+        }
+
+        button:active { transform: scale(0.98); }
+
+        .btn-primary { background: var(--primary); color: white; box-shadow: 0 4px 15px rgba(108, 99, 255, 0.4); }
+        .btn-secondary { background: transparent; border: 1px solid var(--glass-border); color: var(--text-main); }
+        .btn-danger { background: #ff4757; color: white; }
+
+        #map {
+            height: 300px;
+            width: 100%;
+            border-radius: 15px;
+            margin-top: 10px;
+            display: none;
+            z-index: 1;
+        }
+
+        .dashboard {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            text-align: center;
+        }
+
+        .stat-box {
+            background: rgba(0,0,0,0.2);
+            padding: 10px;
+            border-radius: 10px;
+        }
+
+        .stat-value { font-size: 1.2rem; font-weight: bold; color: var(--accent); }
+        .stat-label { font-size: 0.8rem; color: var(--text-muted); }
+
+        .modal {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        
+        .modal-content {
+            background: #232334;
+            padding: 25px;
+            border-radius: 20px;
+            width: 90%;
+            max-width: 400px;
+            border: 1px solid var(--glass-border);
+        }
+
+        .setting-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding-bottom: 10px;
+        }
+
+        #alert-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 71, 87, 0.95);
+            z-index: 2000;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            animation: pulse-bg 1s infinite;
+        }
+
+        @keyframes pulse-bg {
+            0% { background: rgba(255, 71, 87, 0.9); }
+            50% { background: rgba(255, 71, 87, 1); }
+            100% { background: rgba(255, 71, 87, 0.9); }
+        }
+
+        .alarm-icon { font-size: 5rem; margin-bottom: 20px; animation: shake 0.5s infinite; }
+        
+        @keyframes shake {
+            0% { transform: rotate(0deg); }
+            25% { transform: rotate(10deg); }
+            50% { transform: rotate(0deg); }
+            75% { transform: rotate(-10deg); }
+            100% { transform: rotate(0deg); }
+        }
+
+        .hidden { display: none !important; }
+        .text-center { text-align: center; }
+        .mt-2 { margin-top: 10px; }
+        
+        /* Override Leaflet colors to match dark theme */
+        .leaflet-routing-container {
+            background: #232334 !important;
+            color: white !important;
+            border: 1px solid var(--glass-border);
+        }
+        .leaflet-routing-alt {
+            background: transparent !important;
+            color: white !important;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Smart <span>Travel Alarm</span></h1>
+    </header>
+
+    <main>
+        <!-- Step 1: Location -->
+        <div class="card" id="location-card">
+            <h3>1. Enable GPS</h3>
+            <p style="color:var(--text-muted); font-size: 0.9rem; margin-bottom: 10px;">Allow location access to track your movement.</p>
+            <button class="btn-primary" onclick="enableLocation()">📍 Enable Location Services</button>
+        </div>
+
+        <!-- Step 2: Destination -->
+        <div class="card hidden" id="destination-card">
+            <h3>2. Set Destination</h3>
+            <input type="text" id="destination-input" placeholder="Search station or place..." oninput="searchPlace(this.value)">
+            <div id="search-results"></div>
+            <button class="btn-primary" onclick="setDestination()">🚩 Set Destination</button>
+            
+            <div class="mt-2" style="display:flex; gap:5px; flex-wrap:wrap;">
+                <button class="btn-secondary" style="font-size:0.8rem; padding:8px;" onclick="quickSet('Home')">🏠 Home</button>
+                <button class="btn-secondary" style="font-size:0.8rem; padding:8px;" onclick="quickSet('Work')">💼 Work</button>
+            </div>
+        </div>
+
+        <!-- Map -->
+        <div id="map"></div>
+
+        <!-- Dashboard -->
+        <div class="card hidden" id="dashboard-card">
+            <div class="dashboard">
+                <div class="stat-box">
+                    <div class="stat-value" id="dist-display">-- km</div>
+                    <div class="stat-label">Distance Left</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-value" id="eta-display">-- min</div>
+                    <div class="stat-label">Time Left</div>
+                </div>
+            </div>
+            <p id="status-msg" class="text-center mt-2" style="color: var(--accent); font-size: 0.9rem;"></p>
+            <button class="btn-danger mt-2" onclick="stopTracking()">🛑 Stop Tracking</button>
+        </div>
+
+        <!-- Settings Button -->
+        <button class="btn-secondary" onclick="toggleSettings()">⚙️ Settings</button>
+    </main>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="modal">
+        <div class="modal-content">
+            <h3>Settings</h3>
+            <div class="setting-row">
+                <span>Alert Time Before (Min)</span>
+                <input type="number" id="alert-threshold" value="5" min="1" max="30" style="width: 60px; margin:0;">
+            </div>
+            <div class="setting-row">
+                <span>Avg Speed (km/h)</span>
+                <select id="avg-speed" style="width: 100px; margin:0;">
+                    <option value="30">Slow (30)</option>
+                    <option value="50" selected>Normal (50)</option>
+                    <option value="80">Fast (80)</option>
+                </select>
+            </div>
+            <div class="setting-row">
+                <span>Vibration</span>
+                <input type="checkbox" id="vib-toggle" checked>
+            </div>
+            <button class="btn-primary" onclick="saveSettings()">Save & Close</button>
+        </div>
+    </div>
+
+    <!-- Alarm Overlay -->
+    <div id="alert-overlay">
+        <div class="alarm-icon">🚉</div>
+        <h1 style="font-size: 2.5rem; margin-bottom: 20px;">WAKE UP!</h1>
+        <p style="font-size: 1.2rem;">Your stop is arriving in 5 minutes!</p>
+        <button class="btn-secondary" style="margin-top: 30px; width: 200px; background: white; color: black;" onclick="dismissAlarm()">I'm Awake</button>
+    </div>
+
+    <!-- Audio Element -->
+    <audio id="alarm-sound" loop>
+        <source src="https://assets.mixkit.co/sfx/preview/mixkit-alarm-digital-clock-beep-989.mp3" type="audio/mpeg">
+    </audio>
+
+    <!-- Leaflet JS (Map) -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Leaflet Routing Machine -->
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+
+    <script>
+        // --- State Variables ---
+        let map, routingControl;
+        let watchId = null;
+        let userPos = null;
+        let destPos = null;
+        let isTracking = false;
+        let alarmTriggered = false;
+        let selectedPlace = null; // Store selected search result
+        
+        // Settings
+        let alertThresholdMin = 5;
+        let avgSpeedKmh = 50;
+        let useVibration = true;
+
+        // --- Initialization ---
+        function initMap() {
+            // Initialize Map (Default center)
+            map = L.map('map').setView([51.505, -0.09], 13);
+
+            // Add OpenStreetMap Tiles
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors',
+                maxZoom: 19
+            }).addTo(map);
+
+            loadSettings();
+        }
+
+        // Call initMap immediately
+        initMap();
+
+        // --- Core Functions ---
+
+        function enableLocation() {
+            if (!navigator.geolocation) {
+                alert("Geolocation is not supported by your browser");
+                return;
+            }
+
+            const btn = document.querySelector('#location-card button');
+            btn.innerText = "Locating...";
+            btn.disabled = true;
+
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    userPos = [position.coords.latitude, position.coords.longitude];
+                    map.setView(userPos, 15);
+                    
+                    // Add User Marker
+                    L.marker(userPos).addTo(map)
+                        .bindPopup("You are here")
+                        .openPopup();
+
+                    document.getElementById("map").style.display = "block";
+                    document.getElementById("destination-card").classList.remove("hidden");
+                    document.getElementById("location-card").classList.add("hidden");
+                    
+                    // Request Notification Permission
+                    if ("Notification" in window && Notification.permission !== "granted") {
+                        Notification.requestPermission();
+                    }
+                },
+                () => {
+                    alert("Unable to retrieve your location. Please enable GPS.");
+                    btn.innerText = "Retry";
+                    btn.disabled = false;
+                },
+                { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+            );
+        }
+
+        // Search Place using Nominatim (OpenStreetMap Search)
+        let searchTimeout;
+        function searchPlace(query) {
+            clearTimeout(searchTimeout);
+            const resultsDiv = document.getElementById("search-results");
+            
+            if (query.length < 3) {
+                resultsDiv.style.display = "none";
+                return;
+            }
+
+            searchTimeout = setTimeout(() => {
+                fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}`)
+                .then(response => response.json())
+                .then(data => {
+                    resultsDiv.innerHTML = "";
+                    if (data.length > 0) {
+                        resultsDiv.style.display = "block";
+                        data.forEach(place => {
+                            const div = document.createElement("div");
+                            div.className = "search-item";
+                            div.innerText = place.display_name;
+                            div.onclick = () => selectPlace(place);
+                            resultsDiv.appendChild(div);
+                        });
+                    } else {
+                        resultsDiv.style.display = "none";
+                    }
+                });
+            }, 500);
+        }
+
+        function selectPlace(place) {
+            selectedPlace = place;
+            document.getElementById("destination-input").value = place.display_name;
+            document.getElementById("search-results").style.display = "none";
+        }
+
+        function setDestination() {
+            if (!selectedPlace) {
+                alert("Please select a place from the search suggestions.");
+                return;
+            }
+
+            destPos = [selectedPlace.lat, selectedPlace.lon];
+            calculateRoute(userPos, destPos);
+        }
+
+        function quickSet(type) {
+            alert(`Set destination to ${type} (Simulated for Demo)`);
+        }
+
+        function calculateRoute(origin, destination) {
+            // Remove existing routing control if any
+            if (routingControl) {
+                map.removeControl(routingControl);
+            }
+
+            routingControl = L.Routing.control({
+                waypoints: [
+                    L.latLng(origin[0], origin[1]),
+                    L.latLng(destination[0], destination[1])
+                ],
+                routeWhileDragging: false,
+                showAlternatives: false,
+                fitSelectedRoutes: true,
+                createMarker: function() { return null; } // Hide default markers to use our own if needed
+            }).addTo(map);
+
+            routingControl.on('routesfound', function(e) {
+                const routes = e.routes;
+                const summary = routes[0].summary;
+                // Total distance in km
+                const totalDist = (summary.totalDistance / 1000).toFixed(1);
+                // Total time in minutes
+                const totalTime = Math.round(summary.totalTime / 60);
+
+                document.getElementById("dashboard-card").classList.remove("hidden");
+                document.getElementById("dist-display").innerText = totalDist + " km";
+                document.getElementById("eta-display").innerText = totalTime + " min";
+                
+                startTracking(totalDist, totalTime);
+            });
+        }
+
+        function startTracking(initialDist, initialTime) {
+            if (watchId) navigator.geolocation.clearWatch(watchId);
+            isTracking = true;
+            alarmTriggered = false;
+
+            document.getElementById("status-msg").innerText = "Destination set. Tracking started. You can sleep 😴";
+
+            watchId = navigator.geolocation.watchPosition(
+                (position) => {
+                    if(!isTracking) return;
+
+                    const currentLat = position.coords.latitude;
+                    const currentLng = position.coords.longitude;
+                    
+                    // Update User Marker Position (Simple implementation)
+                    // In production, you'd move the existing marker instead of creating new logic
+                    
+                    // Calculate Distance to Destination (Straight line for performance check)
+                    // Leaflet method: map.distance(latlng1, latlng2) returns meters
+                    const currentLatLng = L.latLng(currentLat, currentLng);
+                    const destLatLng = L.latLng(destPos[0], destPos[1]);
+                    
+                    const distanceMeters = map.distance(currentLatLng, destLatLng);
+                    const distanceKm = (distanceMeters / 1000).toFixed(1);
+                    
+                    // Estimate Time Remaining based on Avg Speed
+                    const timeHours = distanceKm / avgSpeedKmh;
+                    const timeMinutes = Math.round(timeHours * 60);
+
+                    // Update UI
+                    document.getElementById("dist-display").innerText = distanceKm + " km";
+                    document.getElementById("eta-display").innerText = timeMinutes + " min";
+
+                    // Check Alert Condition
+                    if (timeMinutes <= alertThresholdMin && !alarmTriggered && timeMinutes > 0) {
+                        triggerAlarm();
+                    }
+
+                },
+                (err) => { console.error(err); },
+                { enableHighAccuracy: true, maximumAge: 5000 }
+            );
+        }
+
+        function triggerAlarm() {
+            alarmTriggered = true;
+            isTracking = false;
+            
+            const audio = document.getElementById("alarm-sound");
+            audio.play().catch(e => console.log("Audio play failed interaction required"));
+
+            if (useVibration && navigator.vibrate) {
+                navigator.vibrate([1000, 500, 1000, 500, 2000]);
+            }
+
+            if (Notification.permission === "granted") {
+                new Notification("🚉 Smart Travel Alarm", {
+                    body: "Your stop is arriving in 5 minutes!",
+                    icon: "https://cdn-icons-png.flaticon.com/512/684/684908.png"
+                });
+            }
+
+            document.getElementById("alert-overlay").style.display = "flex";
+        }
+
+        function dismissAlarm() {
+            document.getElementById("alert-overlay").style.display = "none";
+            document.getElementById("alarm-sound").pause();
+            document.getElementById("alarm-sound").currentTime = 0;
+            navigator.vibrate(0);
+            
+            document.getElementById("dashboard-card").classList.add("hidden");
+            document.getElementById("status-msg").innerText = "Alarm dismissed. Safe travels!";
+        }
+
+        function stopTracking() {
+            isTracking = false;
+            if (watchId) navigator.geolocation.clearWatch(watchId);
+            document.getElementById("dashboard-card").classList.add("hidden");
+            document.getElementById("status-msg").innerText = "Tracking stopped.";
+        }
+
+        // --- Settings Logic ---
+        function toggleSettings() {
+            const modal = document.getElementById("settings-modal");
+            modal.style.display = modal.style.display === "flex" ? "none" : "flex";
+        }
+
+        function saveSettings() {
+            alertThresholdMin = parseInt(document.getElementById("alert-threshold").value);
+            avgSpeedKmh = parseInt(document.getElementById("avg-speed").value);
+            useVibration = document.getElementById("vib-toggle").checked;
+            
+            localStorage.setItem('sta_settings', JSON.stringify({
+                threshold: alertThresholdMin,
+                speed: avgSpeedKmh,
+                vib: useVibration
+            }));
+
+            toggleSettings();
+            alert("Settings Saved!");
+        }
+
+        function loadSettings() {
+            const saved = localStorage.getItem('sta_settings');
+            if (saved) {
+                const data = JSON.parse(saved);
+                alertThresholdMin = data.threshold;
+                avgSpeedKmh = data.speed;
+                useVibration = data.vib;
+                
+                document.getElementById("alert-threshold").value = alertThresholdMin;
+                document.getElementById("avg-speed").value = avgSpeedKmh;
+                document.getElementById("vib-toggle").checked = useVibration;
+            }
+        }
+    </script>
+</body>
+</html>
